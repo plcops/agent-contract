@@ -1,0 +1,104 @@
+syntax = "proto3";
+
+package plcops.agent.v1;
+
+option csharp_namespace = "PlcOps.Agent.V1";
+option go_package = "github.com/plcops/agent-contract/gen/go/plcops/agent/v1;agentv1";
+
+import "plcops/agent/v1/jobs.proto";
+import "plcops/agent/v1/artifacts.proto";
+
+// --------------------
+// Agent identity & capability
+// --------------------
+
+message AgentIdentity {
+  string agent_id = 1;          // stable id (uuid)
+  string agent_name = 2;        // human-readable
+  string site_id = 3;           // where it's deployed
+  string version = 4;           // agent software version
+  string hostname = 5;
+  string os = 6;                // e.g. "windows", "linux"
+}
+
+message AgentCapability {
+  // Capability flags allow platform to route jobs
+  bool ads = 1;
+  bool automation_interface = 2;
+
+  // Optional metadata
+  string twincat_version = 10;
+  string dotnet_version = 11;
+}
+
+message RegisterAgentRequest {
+  AgentIdentity identity = 1;
+  AgentCapability capability = 2;
+}
+
+message RegisterAgentResponse {
+  bool ok = 1;
+  string message = 2;
+}
+
+message HeartbeatRequest {
+  AgentIdentity identity = 1;
+  int64 unix_ms = 2;
+}
+
+message HeartbeatResponse {
+  bool ok = 1;
+  string message = 2;
+}
+
+// --------------------
+// Pull-based job execution
+// --------------------
+
+message PullJobRequest {
+  string agent_id = 1;
+  // Optional: request only jobs matching these types
+  repeated JobType accept_types = 2;
+  // Optional: only pull jobs for a site
+  string site_id = 3;
+}
+
+message PullJobResponse {
+  // If no job is available, job.ref.job_id will be empty
+  Job job = 1;
+}
+
+message ReportProgressRequest {
+  string agent_id = 1;
+  JobProgress progress = 2;
+}
+
+message ReportProgressResponse {
+  bool ok = 1;
+  string message = 2;
+}
+
+message ReportResultRequest {
+  string agent_id = 1;
+  JobResult result = 2;
+}
+
+message ReportResultResponse {
+  bool ok = 1;
+  string message = 2;
+}
+
+// --------------------
+// Service definition (RPC shape)
+// --------------------
+// You may implement these via gRPC OR map them to HTTP endpoints.
+// Contract-first means these messages remain stable regardless of transport.
+
+service AgentService {
+  rpc RegisterAgent(RegisterAgentRequest) returns (RegisterAgentResponse);
+  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
+
+  rpc PullJob(PullJobRequest) returns (PullJobResponse);
+  rpc ReportProgress(ReportProgressRequest) returns (ReportProgressResponse);
+  rpc ReportResult(ReportResultRequest) returns (ReportResultResponse);
+}

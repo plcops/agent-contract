@@ -1,0 +1,15 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  sanity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show protos
+        run: |
+          ls -R proto
+          grep -R "syntax = \"proto3\";" -n proto/plcops/agent/v1

@@ -1,0 +1,36 @@
+syntax = "proto3";
+
+package plcops.agent.v1;
+
+option csharp_namespace = "PlcOps.Agent.V1";
+option go_package = "github.com/plcops/agent-contract/gen/go/plcops/agent/v1;agentv1";
+
+// An artifact is a file-ish blob produced by an agent job (report, diff, logs, etc.)
+
+message ArtifactDescriptor {
+  string name = 1;       // human name (e.g. "recipe_report.json")
+  string media_type = 2; // e.g. "application/json", "text/plain"
+  int64 size_bytes = 3;
+  string sha256 = 4;
+}
+
+message ArtifactUploadRequest {
+  // platform creates an upload session; agent uploads bytes out-of-band (HTTP PUT, S3 presigned, etc.)
+  string artifact_id = 1;
+  ArtifactDescriptor descriptor = 2;
+}
+
+message ArtifactUploadComplete {
+  string artifact_id = 1;
+  bool ok = 2;
+  string message = 3;
+}
+
+message ArtifactRef {
+  string artifact_id = 1;
+  string name = 2;
+  string media_type = 3;
+  int64 size_bytes = 4;
+  string sha256 = 5;
+  string download_url = 6; // set by platform for UI/clients
+}

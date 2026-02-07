@@ -1,0 +1,150 @@
+syntax = "proto3";
+
+package plcops.agent.v1;
+
+option csharp_namespace = "PlcOps.Agent.V1";
+option go_package = "github.com/plcops/agent-contract/gen/go/plcops/agent/v1;agentv1";
+
+// --------------------
+// Job model
+// --------------------
+
+enum JobType {
+  JOB_TYPE_UNSPECIFIED = 0;
+
+  // Phase 1 types
+  ADS_SUM_READ   = 10;
+  ADS_SUM_WRITE  = 11;
+  RUN_RECIPE     = 12;
+
+  // Future (reserve space so numeric IDs stay stable)
+  APPLY_TOPOLOGY_TEMPLATE = 100;
+  APPLY_PACK_TO_PROJECT   = 101;
+  EXPORT_PROJECT_ARTIFACT = 102;
+}
+
+enum JobState {
+  JOB_STATE_UNSPECIFIED = 0;
+
+  QUEUED     = 1;
+  ASSIGNED   = 2;
+  RUNNING    = 3;
+  SUCCEEDED  = 4;
+  FAILED     = 5;
+  CANCELED   = 6;
+}
+
+message JobRef {
+  string job_id = 1;      // platform-generated stable id
+  string org_id = 2;
+  string site_id = 3;     // optional routing/sharding
+  string device_id = 4;   // PLC target or project target
+}
+
+message Job {
+  JobRef ref = 1;
+  JobType type = 2;
+
+  // "payload" is one-of typed job request messages below
+  oneof payload {
+    AdsSumReadRequest  ads_sum_read = 10;
+    AdsSumWriteRequest ads_sum_write = 11;
+    RunRecipeRequest   run_recipe = 12;
+  }
+
+  // Optional: scheduling hints / idempotency token
+  string idempotency_key = 20;
+  int64 created_unix_ms = 21;
+}
+
+// --------------------
+// Phase 1 payloads
+// --------------------
+
+message AdsSumReadRequest {
+  // Read these variables by name, return values in same order
+  repeated string names = 1;
+
+  // Optional: per-variable type hints (implementation-defined)
+  // Keep as strings in contract to avoid binding to any specific runtime library.
+  repeated string plc_types = 2;
+}
+
+message AdsSumWriteRequest {
+  repeated string names = 1;
+  repeated string values_json = 2; // JSON-encoded values to keep type flexibility
+  repeated string plc_types = 3;
+}
+
+message RunRecipeRequest {
+  string recipe_id = 1;        // references a recipe in platform or pack
+  string recipe_version = 2;   // optional semver or hash
+  string parameters_json = 3;  // JSON dict of parameters
+}
+
+// --------------------
+// Results & progress
+// --------------------
+
+message JobProgress {
+  JobRef ref = 1;
+  JobState state = 2;
+
+  // Optional progress
+  int32 percent = 3;          // 0..100
+  string message = 4;
+  int64 updated_unix_ms = 5;
+
+  // For RUN_RECIPE: step-level info (optional)
+  string current_step_id = 10;
+  string current_step_name = 11;
+}
+
+message JobResult {
+  JobRef ref = 1;
+  JobState state = 2;
+
+  // If failed, include a normalized error payload
+  ErrorInfo error = 10;
+
+  // Type-specific result payloads
+  oneof output {
+    AdsSumReadResult ads_sum_read = 20;
+    AdsSumWriteResult ads_sum_write = 21;
+    RunRecipeResult run_recipe = 22;
+  }
+
+  // Artifact references uploaded separately
+  repeated ArtifactRef artifacts = 100;
+}
+
+message ErrorInfo {
+  string code = 1;        // e.g. "NOT_CONNECTED", "SYMBOL_NOT_FOUND"
+  string message = 2;
+  string detail = 3;
+  string stacktrace = 4;  // optional; beware sensitive data
+}
+
+message AdsSumReadResult {
+  repeated string values_json = 1; // values in same order as request.names
+}
+
+message AdsSumWriteResult {
+  int32 written_count = 1;
+}
+
+message RunRecipeResult {
+  bool passed = 1;
+  string summary = 2;
+}
+
+// Forward declare ArtifactRef so this file compiles alone in some toolchains.
+// The canonical definition lives in artifacts.proto.
+message ArtifactRef {
+  string artifact_id = 1;
+  string name = 2;
+  string media_type = 3;
+  int64 size_bytes = 4;
+  string sha256 = 5;
+  string download_url = 6; // provided by platform after upload
+}
